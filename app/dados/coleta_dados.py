@@ -19,10 +19,10 @@ competition_principais_campos = competition[["match_id","match_date", "home_scor
 competition_principais_campos["match_name"] = competition_principais_campos["home_team"] + " x " + competition_principais_campos["away_team"]
 
 # Carrega competição
-def resumo_partida(match_id):
-    return competition_principais_campos.loc[
-        competition_principais_campos["match_id"] == match_id
-        ]
+# def escolher_partida(match_id):
+#     return competition_principais_campos.loc[
+#         competition_principais_campos["match_id"] == match_id
+#         ]
 
 # Carrega os dados da partida
 def carrega_partida(match_id):
@@ -33,7 +33,9 @@ def partida(match_id: int) -> str:
     """
     Recebe id da partida e retorna um json
     """
-    dados = resumo_partida(match_id)
+    dados = competition_principais_campos.loc[
+        competition_principais_campos["match_id"] == match_id
+        ]
     if dados is None:
         raise ValueError(
             f"Nenhum dado foi retornado para a partida {match_id}."
@@ -45,46 +47,69 @@ def partida(match_id: int) -> str:
         )
     )
 
-
-teste = carrega_partida(3857272)
-teste = pd.DataFrame(teste)
 
 #======================================================================
 #---------------Agrupa informações sobre jogador na partida escolhida
 # Coleta somente as colunas necessárias
-jogador = teste[['match_id', 'duration','pass_body_part', 'pass_height', 
-                 'play_pattern', 'player', 'player_id', 'position', 'possession_team'
-        ]]
+# partida = carrega_partida()
 
-# Agrupa os dados
-jogador = pd.DataFrame(jogador)
-agg_jogador = (
-    jogador.groupby([
-        'pass_body_part','pass_height',
-        'play_pattern', 'player', 'player_id',
-        'position', 'possession_team'
-        ])
-        .size()
-        .reset_index(name="total")
-)
-
-# Função para transformar os dados em json
-def resumo_jogador(match_id: int, player_id: float) -> str:
-    """
-    Recebe id da partita e do jogador e retorna um json
-    """
-    dados = jogador.loc[
-        (jogador["match_id"] == match_id) &
-        (jogador["player_id"] == player_id)
+# Escolhe as colunas necessárias
+def agrupar_dados(match_id: int, player_id: int) -> pd.DataFrame:
+    partida = carrega_partida(match_id)
+    colunas = [
+        "match_id", "player_id", "pass_body_part", "pass_height",
+        "play_pattern", "player", "position", "possession_team",
     ]
-    if dados is None:
-        raise ValueError(
-            f"Nenhum dado foi retornado para a partida {match_id}."
-        )
-    return json.loads(
-        dados.to_json(
-            orient="records", 
-            date_format="iso"
-        )
-    )
 
+    jogador = partida.loc[partida["player_id"] == player_id, colunas].copy()
+    jogador["player_id"] = jogador["player_id"].astype(int)
+
+    # Agrupa os dados
+    jogador = pd.DataFrame(jogador)
+    agg_jogador = (
+        jogador.groupby([
+            'match_id', 'pass_body_part','pass_height',
+            'play_pattern', 'player', 'player_id',
+            'position', 'possession_team'
+            ])
+            .size()
+            .reset_index(name="total")
+    )
+    return agg_jogador
+
+# Transformar os dados em json
+def resumir_jogador(match_id: int, player_id: int) -> list[dict]:
+    dados = agrupar_dados(match_id, player_id)
+    return json.loads(dados.to_json(orient="records", date_format="iso"))
+
+# teste = resumir_jogador(3857272, 12352)
+# print(print(len(teste)))
+
+#======================================================================
+# Agrupa dados da partida selecionada
+def agrupar_partida(match_id: int) -> pd.DataFrame:
+    partida = carrega_partida(match_id)
+    colunas = [
+        "match_id", "pass_body_part", "pass_height",
+        "play_pattern", "player", "position", "possession_team",
+    ]
+    partida_resumida = partida[colunas].copy()
+
+    # Agrupa os dados
+    df_partida_resumida = pd.DataFrame(partida_resumida)
+    agg_partida= (
+        df_partida_resumida.groupby([
+            'pass_body_part','pass_height',
+            'play_pattern', 'player',
+            'position', 'possession_team'
+            ])
+            .size()
+            .reset_index(name="total")
+    )
+    return json.loads(agg_partida.to_json(orient="records", date_format="iso"))
+
+
+# ///////////////////////////////////////////////////////////////////////////////
+
+
+print(agrupar_partida(3857276))
