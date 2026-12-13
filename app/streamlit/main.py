@@ -1,0 +1,356 @@
+import streamlit as st
+from pathlib import Path
+
+from app.dados.coleta_dados import (
+    competition_principais_campos,
+    carrega_partida,
+    agrupar_dados,
+    mostrar_formacao
+)
+# from app.llm.llm_model import(
+#     resumir_jogador,
+#     resumir_partida,
+#     narrar_partida,
+#     NARRACAO_FORMAL,
+#     NARRACAO_HUMORADA,
+#     NARRACAO_TECNICA
+#  )
+
+# Configura o layout de exibição
+st.set_page_config(layout="wide")
+
+
+# Parte superior do painel
+
+# Exibe o log da copa 2002
+col1, col2 = st.columns([1, 4], vertical_alignment="center")
+with col1:
+    imagem = Path(__file__).parent / "World_Cup_FIFA_2022_logo.jpeg"
+    st.image(imagem, width=150)
+
+with col2:
+    st.title("FIFA World Cup Qatar 2022")
+
+    c1, c2, c3, c4, c5 = st.columns(5)
+
+    c1.metric("🏆 Campeão", "Argentina")
+    c2.metric("⚽ Gols", 172)
+    c3.metric("🏟️ Partidas", 64)
+    c4.metric("🌎 Seleções", 32)
+    c5.metric("📊 Média de gols", "2,69")
+
+st.divider()
+
+#======================================================================
+
+# Lista com as identificações da partida
+lista_id_partida = (
+    competition_principais_campos["match_id"]
+    .dropna()
+    .unique()
+    .tolist()
+)
+
+# Exibe lista 
+st.markdown("#### Seleção de Partida")
+id_partida_selecionado = st.selectbox(
+    "Escolha um ID da partida",
+    lista_id_partida
+)
+st.space()
+# Seleciona partida conforme seleção
+confronto = competition_principais_campos.loc[
+    competition_principais_campos["match_id"] == id_partida_selecionado,
+    "match_name"
+]
+
+st.write(confronto.iloc[0])
+
+#======================================================================
+# Função para formação das seleções
+def exibir_formacao(match_id: int):
+    df = mostrar_formacao(match_id)
+    if df.empty:
+        st.warning("Formações não disponíveis para esta partida.")
+        return
+
+    # Identifica as seleções
+    times = df["time"].unique()
+
+    # Cria as colunas
+    colunas = st.columns(len(times))
+
+    # Percorre as seleções
+    for coluna, time in zip(colunas, times):
+        # Filtra os jogadores da seleção
+        jogadores = df[df["time"] == time]
+        # Obtém e formata o esquema tático
+        formacao = jogadores["formação"].iloc[0]
+        formacao = "-".join(str(formacao))
+
+        with coluna:
+            with st.container(border=True):
+                # Nome da seleção
+                st.subheader(f"⚽ {time}")
+                # Formação tática
+                st.metric(
+                    label="📋 Formação tática",
+                    value=formacao
+                )
+                st.divider()
+
+                st.write("👕 **Escalação titular**")
+                # Seleciona as colunas
+                tabela = jogadores[["número", "nome", "posição"]]
+
+                # Renomeia as colunas
+                tabela = tabela.rename(columns={
+                    "número": "Nº",
+                    "nome": "Jogador",
+                    "posição": "Posição"
+                })
+                # Exibe os jogadores
+                st.dataframe(
+                    tabela,
+                    hide_index=True,
+                    use_container_width=True,
+                    height=425
+                )
+
+# Exibe formação
+exibir_formacao(id_partida_selecionado)
+#======================================================================
+
+
+
+# --------------------------------------------------------------------
+# Carrega partida
+partida = carrega_partida(id_partida_selecionado)
+
+#--------------------------------------------------------------------
+# PRINCIPAIS EVENTOS DA PARTIDA
+
+st.divider()
+st.subheader("⚽ Principais eventos da partida")
+gols = (partida["shot_outcome"] == "Goal").sum()
+finalizacoes = (partida["type"] == "Shot").sum()
+faltas = (partida["type"] == "Foul Committed").sum()
+substituicoes = (partida["type"] == "Substitution").sum()
+
+# Organiza os indicadores em quatro colunas
+col1, col2, col3, col4 = st.columns(4)
+col1.metric("⚽ Gols em finalizações", gols, border=True)
+col2.metric("🎯 Finalizações", finalizacoes, border=True)
+col3.metric("🚩 Faltas", faltas, border=True)
+col4.metric("🔄 Substituições", substituicoes, border=True)
+st.divider()
+
+# -------------------------------------------------------------------
+# Exibe os eventos da Partida
+
+st.markdown("#### Eventos da partida:")
+# Dicionário de eventos
+tipos_eventos = {
+    "Shot": "🎯 Finalização",
+    "Foul Committed": "🚩 Falta",
+    "Substitution": "🔄 Substituição",
+    "Own Goal For": "⚽ Gol contra a favor"
+}
+
+# Filtra os principais eventos
+eventos = partida.loc[
+    partida["type"].isin(tipos_eventos.keys()),
+    ["period", "minute", "second", "team",
+     "player", "type", "shot_outcome"]
+].copy()
+
+# Traduz os eventos
+eventos["type"] = eventos["type"].replace(tipos_eventos)
+
+# Identifica os gols
+eventos.loc[
+    eventos["shot_outcome"] == "Goal",
+    "type"
+] = "⚽ Gol"
+
+# Ordena os eventos
+eventos = eventos.sort_values(
+    ["period", "minute", "second"]
+)
+
+# Seleciona as colunas de exibição
+eventos = eventos[["minute", "team", "player", "type"]]
+
+# Renomeia as colunas
+eventos.columns = ["Minuto", "Seleção", "Jogador", "Evento"]
+
+# Seleciona os eventos
+evento_escolhido = st.multiselect(
+    "Selecione os eventos que deseja visualizar:",
+    eventos["Evento"].unique()
+)
+
+# Filtra os eventos selecionados
+if evento_escolhido:
+    eventos = eventos[
+        eventos["Evento"].isin(evento_escolhido)
+    ]
+
+# Exibe os eventos
+st.dataframe(
+    eventos,
+    hide_index=True,
+    width="stretch"
+)
+
+
+# --------------------------------------------------------------------
+# Resumo da partida
+st.markdown("#### Resumo da partida:")
+with st.chat_message("assistant"):
+    st.write(resumir_partida(id_partida_selecionado))
+st.divider()
+
+
+# Narração da partida
+# Dicionário de prompts
+narracoes = {
+    "Formal": NARRACAO_FORMAL,
+    "Humorada": NARRACAO_HUMORADA,
+    "Técnica": NARRACAO_TECNICA
+}
+
+# Seleciona o tipo de narração
+tipo_narracao = st.selectbox(
+    "Qual tipo de narração você gostaria?",
+    list(narracoes.keys())
+)
+
+# Recupera o prompt escolhido
+narracao_escolhida = narracoes[tipo_narracao]
+
+# Exibe a narração
+st.markdown("#### 🎙️ Narração da partida")
+
+if st.button("Gerar narração"):
+    with st.chat_message("assistant"):
+        with st.spinner("Gerando narração..."):
+            resposta = narrar_partida(
+                id_partida_selecionado,
+                narracao_escolhida
+            )
+            st.write(resposta)
+
+st.divider()
+
+#--------------------------------------------------------------------
+# Lista de nome dos jogadores
+lista_nome_jogador = (
+    partida["player"]
+    .dropna()
+    .unique()
+    .tolist()
+)
+
+# Seleciona lista de jogadores
+nome_jogador_selecionado = st.selectbox(
+    "Escolha o nome de um jogador",
+    lista_nome_jogador
+)
+# ============================================================
+# PERFIL DO JOGADOR
+
+st.divider()
+st.subheader("👤 Perfil do jogador")
+
+# Filtra os dados do jogador escolhido
+jogador = partida.loc[
+    partida["player"] == nome_jogador_selecionado
+].copy()
+
+# Coleta as informações
+nome = nome_jogador_selecionado
+selecao = jogador["team"].iloc[0]
+posicao = jogador["position"].dropna().mode().iloc[0]
+id_jogador = int(jogador["player_id"].iloc[0])
+
+# Exibe as informações
+with st.container(border=True):
+
+    st.markdown(f"### 👤 {nome}")
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.write("**🌎 Seleção**")
+    col1.write(selecao)
+
+    col2.write("**📍 Posição mais frequente**")
+    col2.write(posicao)
+
+    col3.write("**🆔 ID do jogador**")
+    col3.write(id_jogador)
+
+st.markdown("#### Atuação do jogador:")
+
+ids_jogador = partida.loc[
+    partida["player"] == nome_jogador_selecionado,
+    "player_id"
+].dropna().unique()
+
+id_jogador = ids_jogador[0]
+
+with st.chat_message("assistant"):
+    st.write(resumir_jogador(id_partida_selecionado, id_jogador))
+
+
+# --------------------------------------------------------------------
+# AGENTE REACT
+
+st.divider()
+
+st.subheader("🤖 Assistente de análise da partida")
+st.write(
+    "Faça perguntas sobre os eventos da partida "
+    "ou compare o desempenho dos jogadores."
+)
+
+# Exemplos de perguntas
+with st.expander("💡 Exemplos de perguntas"):
+    st.markdown("""
+    - Quem deu mais passes na partida?
+    - Qual jogador teve mais finalizações no primeiro tempo?
+    - Quem cometeu mais faltas?
+    - Quem realizou mais dribles?
+    - Quais foram os cinco jogadores com mais passes?
+    - Quem recuperou mais bolas no segundo tempo?
+    """)
+
+# Recebe a pergunta do usuário
+pergunta = st.chat_input(
+    "Digite sua pergunta sobre a partida..."
+)
+
+if pergunta:
+    # Exibe a pergunta
+    with st.chat_message("user"):
+        st.write(pergunta)
+    # Exibe a resposta
+    with st.chat_message("assistant"):
+        with st.spinner("Analisando os dados da partida..."):
+
+            # Chama o agente
+            agente = criar_agente(partida)
+
+            # Envia a pergunta
+            resposta = agente.invoke({
+                "messages": [
+                    {
+                        "role": "user",
+                        "content": pergunta
+                    }
+                ]
+            })
+
+            # Exibe a resposta final
+            st.markdown(resposta["messages"][-1].content)
+

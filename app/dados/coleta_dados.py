@@ -3,6 +3,10 @@ from statsbombpy import sb
 import pandas as pd
 import json
 
+import warnings
+
+warnings.filterwarnings("ignore", message="credentials were not supplied")
+
 # Coleta competção
 competition = sb.matches(
         competition_id=43,
@@ -23,6 +27,7 @@ competition_principais_campos["match_name"] = competition_principais_campos["hom
 #     return competition_principais_campos.loc[
 #         competition_principais_campos["match_id"] == match_id
 #         ]
+
 
 # Carrega os dados da partida
 def carrega_partida(match_id):
@@ -68,7 +73,7 @@ def agrupar_dados(match_id: int, player_id: int) -> pd.DataFrame:
     jogador = pd.DataFrame(jogador)
     agg_jogador = (
         jogador.groupby([
-            'match_id', 'pass_body_part','pass_height',
+            'pass_body_part','pass_height',
             'play_pattern', 'player', 'player_id',
             'position', 'possession_team'
             ])
@@ -78,7 +83,7 @@ def agrupar_dados(match_id: int, player_id: int) -> pd.DataFrame:
     return agg_jogador
 
 # Transformar os dados em json
-def resumir_jogador(match_id: int, player_id: int) -> list[dict]:
+def agrupar_info_jogador(match_id: int, player_id: int) -> list[dict]:
     dados = agrupar_dados(match_id, player_id)
     return json.loads(dados.to_json(orient="records", date_format="iso"))
 
@@ -108,8 +113,47 @@ def agrupar_partida(match_id: int) -> pd.DataFrame:
     )
     return json.loads(agg_partida.to_json(orient="records", date_format="iso"))
 
+#======================================================================
+# Formação dos times
+
+# partida_teste = sb.events(3857276)
+# Seleciona a primeira formação não vazia
+# 
+
+
+def mostrar_formacao(match_id: int) -> pd.DataFrame:
+    partida = sb.events(match_id)
+
+    formacoes = partida["tactics"].dropna().head(2)
+    tabelas = []
+
+    for indice, formacao in formacoes.items():
+        time = partida.loc[indice, "team"]
+
+        tabela = pd.DataFrame([
+            {
+                "time": time,
+                "formação": formacao.get("formation"),
+                "nome": jogador["player"]["name"],
+                "posição": jogador["position"]["name"],
+                "número": jogador["jersey_number"],
+            }
+            for jogador in formacao["lineup"]
+        ])
+
+        tabelas.append(tabela)
+
+    if not tabelas:
+        return pd.DataFrame()
+
+    return pd.concat(tabelas, ignore_index=True)
+
+# dados = mostrar_formacao
+
+
 
 # ///////////////////////////////////////////////////////////////////////////////
 
 
-print(agrupar_partida(3857276))
+# print(agrupar_partida(3857276))
+# print(competition.head())

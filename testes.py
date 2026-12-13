@@ -26,4 +26,7 @@ partida = carrega_partida(3857276)
 # print(partida.head())
 
 
-partida.to_csv("partida.csv", index=False)
+# partida.to_csv("partida.csv", index=False)
+
+teste = resumir_jogador(3857272, 12352)
+print(print(len(teste)))
