@@ -27,6 +27,12 @@ export GROQ_API_KEY="sua_chave_aqui"
 python -m streamlit run main.py
 ```
 
+Caso apresentar o erro "ModuleNotFoundError: No module named 'app'" ao executar o streamlit, inicie da forma abaixo.
+
+```bash
+PYTHONPATH=. streamlit run app/streamlit/main.py
+```
+
 O comando considera que o arquivo do painel está na raiz do projeto. Se estiver em outra pasta, ajuste o caminho de `main.py`.
 
 ## Como usar
